@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MaisGDD — Calcolatore Fioritura e Maturità Mais (Base 6°C)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            agro: {
+              50: '#f4f8f1',
+              100: '#e5f0de',
+              200: '#c9e0bd',
+              300: '#a3ca93',
+              400: '#78ad62',
+              500: '#568f41',
+              600: '#417130',
+              700: '#355a29',
+              800: '#2d4924',
+              900: '#263d20',
+            },
+            mais: {
+              50: '#fffbeb',
+              100: '#fef3c7',
+              200: '#fde68a',
+              300: '#fcd34d',
+              400: '#fbbf24',
+              500: '#f59e0b',
+              600: '#d97706',
+              700: '#b45309',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Stili minimi per scrollbar e transizioni */
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased selection:bg-agro-200 selection:text-agro-900">
+  <!-- Toast / Messaggio di notifica non bloccante -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-agro-600 to-mais-500 flex items-center justify-center text-white shadow-sm shrink-0">
+          <!-- Icona pannocchia/foglia SVG -->
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m0-14c3.5 0 6 2.5 6 6 0 3.5-2.5 6-6 6m0-12c-3.5 0-6 2.5-6 6 0 3.5 2.5 6 6 6" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">MaisGDD <span class="text-agro-600 font-semibold">Fenologia 6°C</span></h1>
+          <p class="text-xs sm:text-sm text-slate-500">Stima fioritura e maturità fisiologica del mais con dati Open-Meteo</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="dataSourceBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
+          <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+          In attesa di calcolo
+        </span>
+        <button id="exportCsvBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-agro-600 hover:bg-agro-700 active:scale-[0.99] text-white transition shadow-sm disabled:opacity-50" disabled>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          Esporta CSV
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Contenuto principale -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Colonna Parametri (4/12) -->
+      <section class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h2 class="text-base font-bold text-slate-900">Parametri Colturali &amp; Meteo</h2>
+          <button id="saveConfigBtn" type="button" class="text-xs font-semibold text-agro-700 hover:text-agro-800 bg-agro-50 hover:bg-agro-100 px-2.5 py-1.5 rounded-lg transition">
+            Salva preset
+          </button>
+        </div>
+
+        <!-- Preset classi FAO -->
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Classi FAO rapide (GDD 6°C)</label>
+          <div class="grid grid-cols-4 gap-1.5" id="faoPresets">
+            <button type="button" data-fao="300" data-flow="760" data-mat="1360" class="fao-btn px-2 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:border-agro-500 hover:bg-agro-50 transition">FAO 300</button>
+            <button type="button" data-fao="500" data-flow="880" data-mat="1600" class="fao-btn px-2 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:border-agro-500 hover:bg-agro-50 transition">FAO 500</button>
+            <button type="button" data-fao="600" data-flow="900" data-mat="1650" class="fao-btn px-2 py-2 rounded-xl border border-agro-500 bg-agro-50 text-agro-800 text-xs font-semibold transition">FAO 600</button>
+            <button type="button" data-fao="700" data-flow="980" data-mat="1820" class="fao-btn px-2 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:border-agro-500 hover:bg-agro-50 transition">FAO 700</button>
+          </div>
+        </div>
+
+        <!-- Data di semina -->
+        <div>
+          <label for="sowingDate" class="block text-sm font-semibold text-slate-700 mb-1.5">1. Data di semina</label>
+          <input id="sowingDate" type="date" value="2026-04-15" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-agro-500 focus:border-agro-500 transition" />
+        </div>
+
+        <!-- Località con Geocoding Open-Meteo -->
+        <div class="relative">
+          <label for="locationSearch" class="block text-sm font-semibold text-slate-700 mb-1.5">2. Località (Open-Meteo Geocoding)</label>
+          <div class="relative">
+            <input id="locationSearch" type="text" autocomplete="off" value="Preganziol, TV" placeholder="Cerca comune o località..." class="w-full rounded-xl border border-slate-300 pl-3.5 pr-9 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-agro-500 focus:border-agro-500 transition" />
+            <svg class="w-4 h-4 text-slate-400 absolute right-3 top-3.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 10a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+          <!-- Dropdown autocomplete -->
+          <div id="locationResults" class="hidden absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto z-40 custom-scroll"></div>
+
+          <!-- Coordinate attuali -->
+          <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 bg-slate-50 px-3 py-2 rounded-xl border border-slate-100">
+            <span id="coordsDisplay">Lat: 45.6050 · Lon: 12.2380</span>
+            <span id="elevationDisplay" class="font-medium text-slate-600">Alt: —</span>
+          </div>
+
+          <!-- Pulsanti rapidi città italiane -->
+          <div class="mt-2.5 flex flex-wrap gap-1.5">
+            <button type="button" class="city-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-agro-100 hover:text-agro-800 text-xs font-medium text-slate-700 transition" data-name="Preganziol, TV" data-lat="45.605" data-lon="12.238" data-elev="14">Preganziol</button>
+            <button type="button" class="city-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-agro-100 hover:text-agro-800 text-xs font-medium text-slate-700 transition" data-name="Padova, PD" data-lat="45.4064" data-lon="11.8768" data-elev="12">Padova</button>
+            <button type="button" class="city-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-agro-100 hover:text-agro-800 text-xs font-medium text-slate-700 transition" data-name="Bologna, BO" data-lat="44.4949" data-lon="11.3426" data-elev="54">Bologna</button>
+            <button type="button" class="city-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-agro-100 hover:text-agro-800 text-xs font-medium text-slate-700 transition" data-name="Cremona, CR" data-lat="45.1332" data-lon="10.0227" data-elev="45">Cremona</button>
+            <button type="button" class="city-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-agro-100 hover:text-agro-800 text-xs font-medium text-slate-700 transition" data-name="Udine, UD" data-lat="46.0711" data-lon="13.2346" data-elev="113">Udine</button>
+          </div>
+        </div>
+
+        <!-- Soglie GDD 6 -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="gddFlowering" class="block text-sm font-semibold text-slate-700 mb-1.5">3. GDD 6 Fioritura</label>
+            <input id="gddFlowering" type="number" min="200" max="2500" step="10" value="900" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-agro-500 focus:border-agro-500 transition" />
+          </div>
+          <div>
+            <label for="gddMaturity" class="block text-sm font-semibold text-slate-700 mb-1.5">4. GDD 6 Maturità</label>
+            <input id="gddMaturity" type="number" min="500" max="4000" step="10" value="1650" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-agro-500 focus:border-agro-500 transition" />
+          </div>
+        </div>
+
+        <!-- Formula GDD e Anno Climatico -->
+        <div class="space-y-3 pt-1 border-t border-slate-100">
+          <div>
+            <label for="gddFormula" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Formula GDD (Base 6°C)</label>
+            <select id="gddFormula" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-agro-500">
+              <option value="cutoff30" selected>Mais con cutoff 30°C: max(0, (min(Tmax,30)+Tmin)/2 - 6)</option>
+              <option value="standard">Standard: max(0, (Tmax + Tmin)/2 - 6)</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="climateMode" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Anno climatico di riferimento</label>
+            <select id="climateMode" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-agro-500">
+              <option value="latest" selected>Ultimo anno disponibile / serie recente</option>
+              <option value="multiyear">Media multi-anno (ultimi 5 anni storici)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Azioni -->
+        <div class="flex gap-2 pt-1">
+          <button id="calculateBtn" type="button" class="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-agro-600 hover:bg-agro-700 active:scale-[0.99] text-white font-semibold py-3 px-4 text-sm shadow-sm transition">
+            <svg id="calcSpinner" class="hidden w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+            </svg>
+            Calcola Fenologia
+          </button>
+          <button id="resetBtn" type="button" title="Ripristina predefiniti" class="rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium px-3.5 py-3 text-sm transition">
+            Reset
+          </button>
+        </div>
+
+        <!-- Configurazioni salvate -->
+        <div id="savedConfigsBox" class="hidden pt-3 border-t border-slate-100">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Configurazioni salvate</span>
+            <button id="clearSavedBtn" type="button" class="text-xs text-rose-600 hover:underline">Svuota</button>
+          </div>
+          <div id="savedConfigsList" class="space-y-1.5 max-h-40 overflow-y-auto custom-scroll"></div>
+        </div>
+      </section>
+
+      <!-- Colonna Risultati (8/12) -->
+      <section class="lg:col-span-8 space-y-6">
+        <!-- Card Riepilogative -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <!-- Fioritura -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-24 h-24 bg-mais-100 rounded-bl-full -mr-6 -mt-6 opacity-70"></div>
+            <div class="relative">
+              <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-mais-700 bg-mais-50 px-2.5 py-1 rounded-full">
+                Fioritura (VT/R1)
+              </span>
+              <p id="floweringDate" class="text-2xl font-extrabold text-slate-900 mt-3">—</p>
+              <p id="floweringMeta" class="text-xs text-slate-500 mt-1">Giorni: — · GDD: —</p>
+            </div>
+          </div>
+
+          <!-- Maturità -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-24 h-24 bg-agro-100 rounded-bl-full -mr-6 -mt-6 opacity-70"></div>
+            <div class="relative">
+              <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-agro-700 bg-agro-50 px-2.5 py-1 rounded-full">
+                Maturità (R6)
+              </span>
+              <p id="maturityDate" class="text-2xl font-extrabold text-slate-900 mt-3">—</p>
+              <p id="maturityMeta" class="text-xs text-slate-500 mt-1">Giorni: — · GDD: —</p>
+            </div>
+          </div>
+
+          <!-- Durata Ciclo -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-24 h-24 bg-sky-100 rounded-bl-full -mr-6 -mt-6 opacity-70"></div>
+            <div class="relative">
+              <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-sky-700 bg-sky-50 px-2.5 py-1 rounded-full">
+                Durata Ciclo
+              </span>
+              <p id="cycleDuration" class="text-2xl font-extrabold text-slate-900 mt-3">—</p>
+              <p id="cycleMeta" class="text-xs text-slate-500 mt-1">GDD finali: —</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Messaggio di avviso / stato calcolo -->
+        <div id="statusBanner" class="hidden rounded-2xl border px-4 py-3 text-sm"></div>
+
+        <!-- Grafico Interattivo GDD Cumulati -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Curva GDD 6°C Cumulati vs Soglie Fenologiche</h3>
+              <p class="text-xs text-slate-500">Passa o tocca il grafico per leggere GDD giornalieri, cumulati e temperature</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-4 text-xs font-medium">
+              <span class="inline-flex items-center gap-1.5 text-slate-700">
+                <span class="w-3 h-1 rounded-full bg-agro-600"></span> Cumulati
+              </span>
+              <span class="inline-flex items-center gap-1.5 text-mais-700">
+                <span class="w-3 h-0.5 border-t-2 border-dashed border-mais-500"></span> Fioritura
+              </span>
+              <span class="inline-flex items-center gap-1.5 text-rose-700">
+                <span class="w-3 h-0.5 border-t-2 border-dashed border-rose-500"></span> Maturità
+              </span>
+            </div>
+          </div>
+
+          <div class="relative w-full h-72 sm:h-80">
+            <canvas id="gddChart" class="w-full h-full block rounded-xl bg-slate-50/60 border border-slate-100"></canvas>
+            <div id="chartTooltip" class="hidden pointer-events-none fixed z-50 bg-slate-900/95 text-white text-xs rounded-xl px-3 py-2 shadow-xl border border-slate-700 max-w-xs"></div>
+          </div>
+        </div>
+
+        <!-- Tabella Giornaliera / Settimanale Espandibile -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Dettaglio Termico e Fenologico</h3>
+              <p class="text-xs text-slate-500">Visualizzazione aggregata settimanale espandibile o completa giornaliera</p>
+            </div>
+            <div class="inline-flex rounded-xl bg-slate-100 p-1 self-start sm:self-auto">
+              <button id="viewWeeklyBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-sm transition">Settimanale</button>
+              <button id="viewDailyBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">Giornaliero</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto max-h-[420px] custom-scroll">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+              <thead class="bg-slate-50 sticky top-0 z-10 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th class="px-4 py-3 text-left">Periodo / Data</th>
+                  <th class="px-4 py-3 text-right">Tmin (°C)</th>
+                  <th class="px-4 py-3 text-right">Tmax (°C)</th>
+                  <th class="px-4 py-3 text-right">GDD 6</th>
+                  <th class="px-4 py-3 text-right">Cumulati</th>
+                  <th class="px-4 py-3 text-left">Fase</th>
+                </tr>
+              </thead>
+              <tbody id="tableBody" class="divide-y divide-slate-100 bg-white">
+                <tr>
+                  <td colspan="6" class="px-4 py-8 text-center text-slate-400">Calcolo in corso...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Nota Agronomica -->
+        <aside class="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-5 text-sm text-slate-700 space-y-2">
+          <div class="flex items-center gap-2 font-bold text-amber-900">
+            <svg class="w-5 h-5 text-amber-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            Nota agronomica: GDD base 6°C vs soglie FAO tradizionali (base 10°C)
+          </div>
+          <p class="leading-relaxed">
+            In agronomia europea e italiana, le classi <strong>FAO</strong> (es. FAO 300–700) sono storicamente associate a somme termiche calcolate con soglia base <strong>10°C</strong> (spesso indicativa per la maturazione commerciale/granella). L'uso della <strong>base 6°C</strong> è invece diffuso in modelli fenologici più sensibili alle temperature primaverili e alla fase di emergenza/sviluppo vegetativo iniziale, producendo valori cumulati sensibilmente più alti rispetto alla base 10°C.
+          </p>
+          <p class="text-xs text-slate-500">
+            Il cutoff superiore a <strong>30°C</strong> limita l'effetto di temperature estreme che non accelerano ulteriormente lo sviluppo del mais. Le proiezioni su date future usano serie storiche recenti o medie multi-anno come proxy climatico.
+          </p>
+        </aside>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Stato applicativo centralizzato
+      const state = {
+        sowingDate: '2026-04-15',
+        location: {
+          name: 'Preganziol, TV',
+          lat: 45.605,
+          lon: 12.238,
+          elevation: 14
+        },
+        gddFlowering: 900,
+        gddMaturity: 1650,
+        formula: 'cutoff30',
+        climateMode: 'latest',
+        viewMode: 'weekly',
+        expandedWeeks: new Set(),
+        series: [],
+        results: null,
+        sourceLabel: 'In attesa',
+        sourceType: 'neutral' // 'live' | 'fallback' | 'neutral'
+      };
+
+      const STORAGE_KEY = 'maisgdd_saved_configs_v1';
+      const DEFAULT_STATE = {
+        sowingDate: '2026-04-15',
+        location: { name: 'Preganziol, TV', lat: 45.605, lon: 12.238, elevation: 14 },
+        gddFlowering: 900,
+        gddMaturity: 1650,
+        formula: 'cutoff30',
+        climateMode: 'latest'
+      };
+
+      // Riferimenti DOM
+      const els = {
+        sowingDate: document.getElementById('sowingDate'),
+        locationSearch: document.getElementById('locationSearch'),
+        locationResults: document.getElementById('locationResults'),
+        coordsDisplay: document.getElementById('coordsDisplay'),
+        elevationDisplay: document.getElementById('elevationDisplay'),
+        gddFlowering: document.getElementById('gddFlowering'),
+        gddMaturity: document.getElementById('gddMaturity'),
+        gddFormula: document.getElementById('gddFormula'),
+        climateMode: document.getElementById('climateMode'),
+        calculateBtn: document.getElementById('calculateBtn'),
+        calcSpinner: document.getElementById('calcSpinner'),
+        resetBtn: document.getElementById('resetBtn'),
+        saveConfigBtn: document.getElementById('saveConfigBtn'),
+        savedConfigsBox: document.getElementById('savedConfigsBox'),
+        savedConfigsList: document.getElementById('savedConfigsList'),
+        clearSavedBtn: document.getElementById('clearSavedBtn'),
+        exportCsvBtn: document.getElementById('exportCsvBtn'),
+        dataSourceBadge: document.getElementById('dataSourceBadge'),
+        statusBanner: document.getElementById('statusBanner'),
+        floweringDate: document.getElementById('floweringDate'),
+        floweringMeta: document.getElementById('floweringMeta'),
+        maturityDate: document.getElementById('maturityDate'),
+        maturityMeta: document.getElementById('maturityMeta'),
+        cycleDuration: document.getElementById('cycleDuration'),
+        cycleMeta: document.getElementById('cycleMeta'),
+        chart: document.getElementById('gddChart'),
+        tooltip: document.getElementById('chartTooltip'),
+        viewWeeklyBtn: document.getElementById('viewWeeklyBtn'),
+        viewDailyBtn: document.getElementById('viewDailyBtn'),
+        tableBody: document.getElementById('tableBody'),
+        toastContainer: document.getElementById('toastContainer')
+      };
+
+      // Utility date
+      function parseISO(str) {
+        const [y, m, d] = str.split('-').map(Number);
+        return new Date(Date.UTC(y, m - 1, d));
+      }
+
+      function formatISO(date) {
+        const y = date.getUTCFullYear();
+        const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+        const d = String(date.getUTCDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function addDaysISO(isoStr, days) {
+        const dt = parseISO(isoStr);
+        dt.setUTCDate(dt.getUTCDate() + days);
+        return formatISO(dt);
+      }
+
+      function formatItalianDate(isoStr) {
+        if (!isoStr) return 'Non raggiunta';
+        const dt = parseISO(isoStr);
+        return dt.toLocaleDateString('it-IT', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          timeZone: 'UTC'
+        });
+      }
+
+      function dayOfYear(isoStr) {
+        const dt = parseISO(isoStr);
+        const start = new Date(Date.UTC(dt.getUTCFullYear(), 0, 0));
+        return Math.floor((dt - start) / 86400000);
+      }
+
+      function showToast(message, type = 'info') {
+        const colors = {
+          info: 'bg-slate-900 text-white border-slate-700',
+          success: 'bg-agro-800 text-white border-agro-600',
+          warn: 'bg-amber-900 text-amber-50 border-amber-700',
+          error: 'bg-rose-900 text-rose-50 border-rose-700'
+        };
+        const div = document.createElement('div');
+        div.className = `pointer-events-auto border rounded-xl px-4 py-3 text-xs sm:text-sm font-medium shadow-lg transition ${colors[type] || colors.info}`;
+        div.textContent = message;
+        els.toastContainer.appendChild(div);
+        setTimeout(() => {
+          div.style.opacity = '0';
+          div.style.transform = 'translateY(6px)';
+          setTimeout(() => div.remove(), 250);
+        }, 3200);
+      }
+
+      function setBanner(message, type = 'info') {
+        if (!message) {
+          els.statusBanner.classList.add('hidden');
+          return;
+        }
+        const styles = {
+          info: 'bg-sky-50 border-sky-200 text-sky-900',
+          warn: 'bg-amber-50 border-amber-200 text-amber-900',
+          error: 'bg-rose-50 border-rose-200 text-rose-900'
+        };
+        els.statusBanner.className = `rounded-2xl border px-4 py-3 text-sm ${styles[type] || styles.info}`;
+        els.statusBanner.textContent = message;
+        els.statusBanner.classList.remove('hidden');
+      }
+
+      function updateBadge() {
+        const dotMap = {
+          live: 'bg-emerald-500',
+          fallback: 'bg-amber-500',
+          neutral: 'bg-slate-400'
+        };
+        const badgeMap = {
+          live: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+          fallback: 'bg-amber-50 text-amber-800 border-amber-200',
+          neutral: 'bg-slate-100 text-slate-700 border-slate-200'
+        };
+        els.dataSourceBadge.className = `inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border ${badgeMap[state.sourceType]}`;
+        els.dataSourceBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${dotMap[state.sourceType]}"></span>${state.sourceLabel}`;
+      }
+
+      function updateCoordsUI() {
+        els.coordsDisplay.textContent = `Lat: ${state.location.lat.toFixed(4)} · Lon: ${state.location.lon.toFixed(4)}`;
+        const elev = state.location.elevation;
+        els.elevationDisplay.textContent = elev !== null && elev !== undefined ? `Alt: ${Math.round(elev)} m` : 'Alt: —';
+      }
+
+      // Geocoding Open-Meteo con debounce
+      let geocodeTimer = null;
+      els.locationSearch.addEventListener('input', () => {
+        const q = els.locationSearch.value.trim();
+        clearTimeout(geocodeTimer);
+        if (q.length < 2) {
+          els.locationResults.classList.add('hidden');
+          return;
+        }
+        geocodeTimer = setTimeout(() => searchLocations(q), 280);
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#locationSearch') && !e.target.closest('#locationResults')) {
+          els.locationResults.classList.add('hidden');
+        }
+      });
+
+      async function searchLocations(query) {
+        try {
+          const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=6&language=it&format=json`;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('Errore geocoding');
+          const data = await res.json();
+          const list = data.results || [];
+          if (!list.length) {
+            els.locationResults.innerHTML = `<div class="px-3.5 py-2.5 text-xs text-slate-500">Nessuna località trovata</div>`;
+            els.locationResults.classList.remove('hidden');
+            return;
+          }
+          els.locationResults.innerHTML = list.map((item) => {
+            const admin = item.admin2 || item.admin1 || '';
+            const label = [item.name, admin, item.country_code].filter(Boolean).join(', ');
+            return `
+              <button type="button" class="w-full text-left px-3.5 py-2.5 hover:bg-agro-50 flex items-center justify-between gap-2 text-sm border-b border-slate-50 last:border-0"
+                data-name="${label.replace(/"/g, '&quot;')}"
+                data-lat="${item.latitude}"
+                data-lon="${item.longitude}"
+                data-elev="${item.elevation ?? ''}">
+                <span class="font-medium text-slate-800 truncate">${label}</span>
+                <span class="text-[11px] text-slate-400 shrink-0">${Number(item.latitude).toFixed(2)}, ${Number(item.longitude).toFixed(2)}</span>
+              </button>
+            `;
+          }).join('');
+          els.locationResults.classList.remove('hidden');
+
+          els.locationResults.querySelectorAll('button').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.location = {
+                name: btn.dataset.name,
+                lat: parseFloat(btn.dataset.lat),
+                lon: parseFloat(btn.dataset.lon),
+                elevation: btn.dataset.elev !== '' ? parseFloat(btn.dataset.elev) : null
+              };
+              els.locationSearch.value = state.location.name;
+              els.locationResults.classList.add('hidden');
+              updateCoordsUI();
+              runCalculation();
+            });
+          });
+        } catch {
+          els.locationResults.classList.add('hidden');
+        }
+      }
+
+      // Pulsanti rapidi città
+      document.querySelectorAll('.city-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.location = {
+            name: btn.dataset.name,
+            lat: parseFloat(btn.dataset.lat),
+            lon: parseFloat(btn.dataset.lon),
+            elevation: parseFloat(btn.dataset.elev)
+          };
+          els.locationSearch.value = state.location.name;
+          updateCoordsUI();
+          runCalculation();
+        });
+      });
+
+      // Preset FAO
+      document.querySelectorAll('.fao-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.fao-btn').forEach((b) => {
+            b.className = 'fao-btn px-2 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:border-agro-500 hover:bg-agro-50 transition';
+          });
+          btn.className = 'fao-btn px-2 py-2 rounded-xl border border-agro-500 bg-agro-50 text-agro-800 text-xs font-semibold transition';
+          els.gddFlowering.value = btn.dataset.flow;
+          els.gddMaturity.value = btn.dataset.mat;
+          runCalculation();
+        });
+      });
+
+      // Fallback deterministico locale basato su latitudine, altitudine e stagionalità
+      function generateFallbackTemperatures(startISO, days, lat, elevation) {
+        const elevPenalty = (elevation || 50) * 0.006;
+        const latOffset = (45.5 - lat) * 0.45;
+        const rows = [];
+        for (let i = 0; i < days; i++) {
+          const dateStr = addDaysISO(startISO, i);
+          const doy = dayOfYear(dateStr);
+          // Picco termico intorno al 20 luglio (doy ~201)
+          const seasonal = Math.sin(((doy - 105) / 365) * Math.PI * 2);
+          const wave = Math.sin(i * 0.37) * 2.1 + Math.cos(i * 0.13) * 1.4;
+          const tMean = 17.5 + seasonal * 10.8 + latOffset - elevPenalty + wave * 0.5;
+          const amp = 5.6 + Math.sin(i * 0.21) * 1.2;
+          const tMin = Number((tMean - amp).toFixed(1));
+          const tMax = Number((tMean + amp).toFixed(1));
+          rows.push({ date: dateStr, tMin, tMax, isForecast: true });
+        }
+        return rows;
+      }
+
+      // Recupero dati Open-Meteo (Archive per passati, Forecast per recenti/futuri, media multi-anno)
+      async function fetchWeatherSeries(startISO, days, lat, lon, climateMode) {
+        const endISO = addDaysISO(startISO, days - 1);
+        const todayISO = formatISO(new Date());
+        const startYear = parseISO(startISO).getUTCFullYear();
+
+        try {
+          if (climateMode === 'multiyear') {
+            // Media ultimi 5 anni storici (es. 2020-2024 o fino a anno precedente)
+            const baseYear = Math.min(startYear - 1, parseISO(todayISO).getUTCFullYear() - 1);
+            const years = [baseYear - 4, baseYear - 3, baseYear - 2, baseYear - 1, baseYear];
+            const monthDayStart = startISO.slice(5);
+            const monthDayEnd = addDaysISO(startISO, days - 1).slice(5);
+
+            const promises = years.map(async (yr) => {
+              let s = `${yr}-${monthDayStart}`;
+              let e = `${yr}-${monthDayEnd}`;
+              if (e < s) {
+                e = `${yr + 1}-${monthDayEnd}`;
+              }
+              const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}&start_date=${s}&end_date=${e}&daily=temperature_2m_max,temperature_2m_min&timezone=auto`;
+              const r = await fetch(url);
+              if (!r.ok) throw new Error('Archive multi-anno non disponibile');
+              return r.json();
+            });
+
+            const results = await Promise.all(promises);
+            const rows = [];
+            for (let i = 0; i < days; i++) {
+              const dateStr = addDaysISO(startISO, i);
+              let sumMin = 0, sumMax = 0, count = 0;
+              for (const res of results) {
+                const d = res.daily;
+                if (d && d.temperature_2m_min && d.temperature_2m_min[i] != null && d.temperature_2m_max[i] != null) {
+                  sumMin += d.temperature_2m_min[i];
+                  sumMax += d.temperature_2m_max[i];
+                  count++;
+                }
+              }
+              if (count > 0) {
+                rows.push({
+                  date: dateStr,
+                  tMin: Number((sumMin / count).toFixed(1)),
+                  tMax: Number((sumMax / count).toFixed(1)),
+                  isForecast: dateStr > todayISO
+                });
+              }
+            }
+            if (rows.length >= Math.min(30, days)) {
+              return { rows, sourceLabel: `Open-Meteo Media ${years[0]}–${years[years.length - 1]}`, sourceType: 'live' };
+            }
+          }
+
+          // Modalità 'latest': Archive se interamente passato, Forecast se include oggi/futuro
+          if (endISO < todayISO) {
+            const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}&start_date=${startISO}&end_date=${endISO}&daily=temperature_2m_max,temperature_2m_min&timezone=auto`;
+            const res = await fetch(url);
+            if (!res.ok) throw new Error('Archive API errore');
+            const data = await res.json();
+            const d = data.daily;
+            const rows = d.time.map((dt, idx) => ({
+              date: dt,
+              tMin: d.temperature_2m_min[idx],
+              tMax: d.temperature_2m_max[idx],
+              isForecast: false
+            }));
+            return { rows, sourceLabel: 'Open-Meteo Archive (storico)', sourceType: 'live' };
+          } else {
+            // Prova Forecast API (copre fino a ~16 giorni futuri), poi completa con proxy storico dell'anno precedente se serve
+            const fcUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_max,temperature_2m_min&past_days=92&forecast_days=16&timezone=auto`;
+            const fcRes = await fetch(fcUrl);
+            const mapByMD = new Map();
+
+            if (fcRes.ok) {
+              const fcData = await fcRes.json();
+              const d = fcData.daily;
+              d.time.forEach((dt, idx) => {
+                if (d.temperature_2m_min[idx] != null && d.temperature_2m_max[idx] != null) {
+                  mapByMD.set(dt, {
+                    date: dt,
+                    tMin: d.temperature_2m_min[idx],
+                    tMax: d.temperature_2m_max[idx],
+                    isForecast: dt > todayISO
+                  });
+                }
+              });
+            }
+
+            // Recupera anno precedente per coprire eventuali buchi stagionali
+            const prevYear = startYear - 1;
+            const prevStart = `${prevYear}-${startISO.slice(5)}`;
+            const prevEnd = addDaysISO(prevStart, days - 1);
+            const archUrl = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}&start_date=${prevStart}&end_date=${prevEnd}&daily=temperature_2m_max,temperature_2m_min&timezone=auto`;
+            const archRes = await fetch(archUrl);
+            let archRows = [];
+            if (archRes.ok) {
+              const archData = await archRes.json();
+              archRows = archData.daily.time.map((_, idx) => ({
+                tMin: archData.daily.temperature_2m_min[idx],
+                tMax: archData.daily.temperature_2m_max[idx]
+              }));
+            }
+
+            const rows = [];
+            let usedProxy = false;
+            for (let i = 0; i < days; i++) {
+              const dt = addDaysISO(startISO, i);
+              if (mapByMD.has(dt)) {
+                rows.push(mapByMD.get(dt));
+              } else if (archRows[i] && archRows[i].tMin != null && archRows[i].tMax != null) {
+                usedProxy = true;
+                rows.push({
+                  date: dt,
+                  tMin: archRows[i].tMin,
+                  tMax: archRows[i].tMax,
+                  isForecast: true
+                });
+              }
+            }
+
+            if (rows.length >= Math.min(30, days)) {
+              return {
+                rows,
+                sourceLabel: usedProxy ? `Open-Meteo + proxy ${prevYear}` : 'Open-Meteo Forecast/Archive',
+                sourceType: 'live'
+              };
+            }
+          }
+        } catch {
+          // Fallback offline
+        }
+
+        return {
+          rows: generateFallbackTemperatures(startISO, days, lat, state.location.elevation),
+          sourceLabel: 'Modello locale offline (fallback)',
+          sourceType: 'fallback'
+        };
+      }
+
+      // Calcolo GDD base 6°C
+      function computeDailyGDD(tMin, tMax, formula) {
+        if (tMin == null || tMax == null || Number.isNaN(tMin) || Number.isNaN(tMax)) return 0;
+        const maxEff = formula === 'cutoff30' ? Math.min(tMax, 30) : tMax;
+        const mean = (maxEff + tMin) / 2;
+        return Math.max(0, Number((mean - 6).toFixed(2)));
+      }
+
+      function calculatePhenology(weatherRows, gddFlow, gddMat, formula) {
+        let cum = 0;
+        let flowering = null;
+        let maturity = null;
+
+        const series = weatherRows.map((row, idx) => {
+          const gdd = computeDailyGDD(row.tMin, row.tMax, formula);
+          cum = Number((cum + gdd).toFixed(2));
+          const dayNum = idx + 1;
+
+          let phase = 'Vegetativa';
+          if (cum >= gddMat) {
+            phase = 'Maturità (R6)';
+            if (!maturity) maturity = { date: row.date, day: dayNum, gdd: cum };
+          } else if (cum >= gddFlow) {
+            phase = 'Riempimento (R2–R5)';
+            if (!flowering) flowering = { date: row.date, day: dayNum, gdd: cum };
+          } else if (flowering) {
+            phase = 'Riempimento (R2–R5)';
+          }
+
+          return {
+            ...row,
+            day: dayNum,
+            gdd,
+            cumGdd: cum,
+            phase
+          };
+        });
+
+        return {
+          series,
+          flowering,
+          maturity,
+          totalDays: series.length,
+          finalGdd: cum
+        };
+      }
+
+      function renderSummary() {
+        const res = state.results;
+        if (!res) return;
+
+        if (res.flowering) {
+          els.floweringDate.textContent = formatItalianDate(res.flowering.date);
+          els.floweringMeta.textContent = `Giorni: ${res.flowering.day} · GDD: ${Math.round(res.flowering.gdd)}`;
+        } else {
+          els.floweringDate.textContent = 'Non raggiunta';
+          els.floweringMeta.textContent = `Soglia: ${state.gddFlowering} GDD`;
+        }
+
+        if (res.maturity) {
+          els.maturityDate.textContent = formatItalianDate(res.maturity.date);
+          els.maturityMeta.textContent = `Giorni: ${res.maturity.day} · GDD: ${Math.round(res.maturity.gdd)}`;
+          els.cycleDuration.textContent = `${res.maturity.day} giorni`;
+        } else {
+          els.maturityDate.textContent = 'Non raggiunta';
+          els.maturityMeta.textContent = `Soglia: ${state.gddMaturity} GDD`;
+          els.cycleDuration.textContent = `${res.totalDays} gg (parz.)`;
+        }
+
+        els.cycleMeta.textContent = `GDD finali: ${Math.round(res.finalGdd)}`;
+        els.exportCsvBtn.disabled = state.series.length === 0;
+      }
+
+      // Grafico Canvas interattivo con DPI scaling e tooltip
+      let chartPoints = [];
+
+      function drawChart() {
+        const canvas = els.chart;
+        const rect = canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        const w = rect.width;
+        const h = rect.height;
+        ctx.clearRect(0, 0, w, h);
+
+        const series = state.series;
+        if (!series.length) return;
+
+        const pad = { top: 18, right: 20, bottom: 34, left: 54 };
+        const plotW = Math.max(10, w - pad.left - pad.right);
+        const plotH = Math.max(10, h - pad.top - pad.bottom);
+
+        const maxVal = Math.max(
+          state.gddMaturity * 1.1,
+          ...series.map((d) => d.cumGdd)
+        );
+
+        const xFor = (i) => pad.left + (series.length === 1 ? 0 : (i / (series.length - 1)) * plotW);
+        const yFor = (v) => pad.top + plotH - (v / maxVal) * plotH;
+
+        // Griglia orizzontale
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1;
+        ctx.font = '11px Inter, sans-serif';
+        ctx.fillStyle = '#64748b';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+
+        const ticks = 5;
+        for (let t = 0; t <= ticks; t++) {
+          const val = (maxVal / ticks) * t;
+          const y = yFor(val);
+          ctx.beginPath();
+          ctx.moveTo(pad.left, y);
+          ctx.lineTo(w - pad.right, y);
+          ctx.stroke();
+          ctx.fillText(Math.round(val).toString(), pad.left - 8, y);
+        }
+
+        // Soglia Fioritura
+        const yFlow = yFor(state.gddFlowering);
+        if (yFlow >= pad.top && yFlow <= pad.top + plotH) {
+          ctx.save();
+          ctx.setLineDash([6, 5]);
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(pad.left, yFlow);
+          ctx.lineTo(w - pad.right, yFlow);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Soglia Maturità
+        const yMat = yFor(state.gddMaturity);
+        if (yMat >= pad.top && yMat <= pad.top + plotH) {
+          ctx.save();
+          ctx.setLineDash([6, 5]);
+          ctx.strokeStyle = '#f43f5e';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(pad.left, yMat);
+          ctx.lineTo(w - pad.right, yMat);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Area sotto la curva
+        const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
+        grad.addColorStop(0, 'rgba(65, 113, 48, 0.22)');
+        grad.addColorStop(1, 'rgba(65, 113, 48, 0.01)');
+
+        ctx.beginPath();
+        ctx.moveTo(xFor(0), yFor(0));
+        series.forEach((d, i) => ctx.lineTo(xFor(i), yFor(d.cumGdd)));
+        ctx.lineTo(xFor(series.length - 1), yFor(0));
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        // Curva GDD cumulati
+        ctx.beginPath();
+        series.forEach((d, i) => {
+          const x = xFor(i);
+          const y = yFor(d.cumGdd);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = '#417130';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+
+        // Etichette asse X
+        ctx.fillStyle = '#64748b';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        const labelStep = Math.max(1, Math.floor(series.length / 6));
+        chartPoints = series.map((d, i) => {
+          const px = xFor(i);
+          const py = yFor(d.cumGdd);
+          if (i % labelStep === 0 || i === series.length - 1) {
+            ctx.fillText(d.date.slice(5), px, pad.top + plotH + 10);
+          }
+          return { x: px, y: py, data: d };
+        });
+
+        // Marker Fioritura & Maturità
+        if (state.results?.flowering) {
+          const pt = chartPoints[state.results.flowering.day - 1];
+          if (pt) {
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 5.5, 0, Math.PI * 2);
+            ctx.fillStyle = '#f59e0b';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#fff';
+            ctx.stroke();
+          }
+        }
+        if (state.results?.maturity) {
+          const pt = chartPoints[state.results.maturity.day - 1];
+          if (pt) {
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 5.5, 0, Math.PI * 2);
+            ctx.fillStyle = '#e11d48';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#fff';
+            ctx.stroke();
+          }
+        }
+      }
+
+      function handleChartPointer(e) {
+        if (!chartPoints.length) return;
+        const rect = els.chart.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        const x = clientX - rect.left;
+
+        let closest = chartPoints[0];
+        let minDist = Math.abs(closest.x - x);
+        for (let i = 1; i < chartPoints.length; i++) {
+          const dist = Math.abs(chartPoints[i].x - x);
+          if (dist < minDist) {
+            minDist = dist;
+            closest = chartPoints[i];
+          }
+        }
+
+        const d = closest.data;
+        els.tooltip.innerHTML = `
+          <div class="font-bold text-mais-300 mb-1">${formatItalianDate(d.date)} (Giorno ${d.day})</div>
+          <div>Tmin / Tmax: <strong>${d.tMin}°C / ${d.tMax}°C</strong></div>
+          <div>GDD 6: <strong>+${d.gdd.toFixed(1)}</strong> · Cum: <strong>${Math.round(d.cumGdd)}</strong></div>
+          <div class="text-slate-300 mt-0.5">${d.phase}${d.isForecast ? ' · Stima' : ''}</div>
+        `;
+        els.tooltip.classList.remove('hidden');
+        const tipX = Math.min(window.innerWidth - 220, Math.max(12, clientX + 14));
+        const tipY = Math.max(12, clientY - 78);
+        els.tooltip.style.left = `${tipX}px`;
+        els.tooltip.style.top = `${tipY}px`;
+      }
+
+      els.chart.addEventListener('mousemove', handleChartPointer);
+      els.chart.addEventListener('touchmove', handleChartPointer, { passive: true });
+      els.chart.addEventListener('mouseleave', () => els.tooltip.classList.add('hidden'));
+      els.chart.addEventListener('touchend', () => els.tooltip.classList.add('hidden'));
+      window.addEventListener('resize', () => {
+        if (state.series.length) drawChart();
+      });
+
+      // Tabella settimanale espandibile / giornaliera
+      function renderTable() {
+        const series = state.series;
+        if (!series.length) {
+          els.tableBody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Nessun dato disponibile</td></tr>`;
+          return;
+        }
+
+        if (state.viewMode === 'daily') {
+          els.tableBody.innerHTML = series.map((d) => `
+            <tr class="hover:bg-slate-50/80 ${d.isForecast ? 'bg-amber-50/20' : ''}">
+              <td class="px-4 py-2.5 font-medium text-slate-800 whitespace-nowrap">${formatItalianDate(d.date)} <span class="text-xs text-slate-400">#${d.day}</span></td>
+              <td class="px-4 py-2.5 text-right text-slate-600">${d.tMin.toFixed(1)}</td>
+              <td class="px-4 py-2.5 text-right text-slate-600">${d.tMax.toFixed(1)}</td>
+              <td class="px-4 py-2.5 text-right font-semibold text-agro-700">+${d.gdd.toFixed(1)}</td>
+              <td class="px-4 py-2.5 text-right font-semibold text-slate-900">${Math.round(d.cumGdd)}</td>
+              <td class="px-4 py-2.5 text-xs text-slate-600">${d.phase}</td>
+            </tr>
+          `).join('');
+          return;
+        }
+
+        // Aggregazione settimanale
+        const weeks = [];
+        for (let i = 0; i < series.length; i += 7) {
+          const chunk = series.slice(i, i + 7);
+          const weekIdx = Math.floor(i / 7) + 1;
+          const tMin = Math.min(...chunk.map((x) => x.tMin));
+          const tMax = Math.max(...chunk.map((x) => x.tMax));
+          const gddSum = chunk.reduce((acc, x) => acc + x.gdd, 0);
+          const last = chunk[chunk.length - 1];
+          weeks.push({ weekIdx, chunk, tMin, tMax, gddSum, last });
+        }
+
+        const htmlRows = [];
+        weeks.forEach((w) => {
+          const isExp = state.expandedWeeks.has(w.weekIdx);
+          htmlRows.push(`
+            <tr class="bg-slate-50/60 hover:bg-agro-50/60 cursor-pointer" data-week="${w.weekIdx}">
+              <td class="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="text-xs text-slate-400">${isExp ? '▾' : '▸'}</span>
+                  Settimana ${w.weekIdx} <span class="text-xs font-normal text-slate-500">(${w.chunk[0].date.slice(5)} → ${w.last.date.slice(5)})</span>
+                </span>
+              </td>
+              <td class="px-4 py-3 text-right text-slate-600">${w.tMin.toFixed(1)}</td>
+              <td class="px-4 py-3 text-right text-slate-600">${w.tMax.toFixed(1)}</td>
+              <td class="px-4 py-3 text-right font-bold text-agro-700">+${w.gddSum.toFixed(1)}</td>
+              <td class="px-4 py-3 text-right font-bold text-slate-900">${Math.round(w.last.cumGdd)}</td>
+              <td class="px-4 py-3 text-xs font-medium text-slate-700">${w.last.phase}</td>
+            </tr>
+          `);
+
+          if (isExp) {
+            w.chunk.forEach((d) => {
+              htmlRows.push(`
+                <tr class="bg-white text-xs">
+                  <td class="pl-10 pr-4 py-2 text-slate-600 whitespace-nowrap">${formatItalianDate(d.date)}</td>
+                  <td class="px-4 py-2 text-right text-slate-500">${d.tMin.toFixed(1)}</td>
+                  <td class="px-4 py-2 text-right text-slate-500">${d.tMax.toFixed(1)}</td>
+                  <td class="px-4 py-2 text-right text-agro-600">+${d.gdd.toFixed(1)}</td>
+                  <td class="px-4 py-2 text-right text-slate-700">${Math.round(d.cumGdd)}</td>
+                  <td class="px-4 py-2 text-slate-500">${d.phase}</td>
+                </tr>
+              `);
+            });
+          }
+        });
+
+        els.tableBody.innerHTML = htmlRows.join('');
+        els.tableBody.querySelectorAll('tr[data-week]').forEach((tr) => {
+          tr.addEventListener('click', () => {
+            const wk = Number(tr.dataset.week);
+            if (state.expandedWeeks.has(wk)) state.expandedWeeks.delete(wk);
+            else state.expandedWeeks.add(wk);
+            renderTable();
+          });
+        });
+      }
+
+      els.viewWeeklyBtn.addEventListener('click', () => {
+        state.viewMode = 'weekly';
+        els.viewWeeklyBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-sm transition';
+        els.viewDailyBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
+        renderTable();
+      });
+
+      els.viewDailyBtn.addEventListener('click', () => {
+        state.viewMode = 'daily';
+        els.viewDailyBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-sm transition';
+        els.viewWeeklyBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
+        renderTable();
+      });
+
+      // Esportazione CSV
+      els.exportCsvBtn.addEventListener('click', () => {
+        if (!state.series.length) return;
+        const headers = ['Giorno', 'Data', 'Tmin_C', 'Tmax_C', 'GDD_6', 'GDD_6_Cumulati', 'Fase', 'Stima'];
+        const lines = [headers.join(';')];
+        state.series.forEach((d) => {
+          lines.push([
+            d.day,
+            d.date,
+            d.tMin,
+            d.tMax,
+            d.gdd.toFixed(2),
+            d.cumGdd.toFixed(2),
+            `"${d.phase}"`,
+            d.isForecast ? 'SI' : 'NO'
+          ].join(';'));
+        });
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const slug = state.location.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        a.href = url;
+        a.download = `mais-gdd6-${slug}-${state.sowingDate}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('CSV esportato correttamente', 'success');
+      });
+
+      // Salvataggio configurazioni in localStorage
+      function loadSavedConfigs() {
+        try {
+          return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        } catch {
+          return [];
+        }
+      }
+
+      function renderSavedConfigs() {
+        const list = loadSavedConfigs();
+        if (!list.length) {
+          els.savedConfigsBox.classList.add('hidden');
+          return;
+        }
+        els.savedConfigsBox.classList.remove('hidden');
+        els.savedConfigsList.innerHTML = list.map((cfg, idx) => `
+          <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
+            <button type="button" class="text-left flex-1 truncate hover:text-agro-700 font-medium" data-load="${idx}">
+              ${cfg.location.name} · ${cfg.sowingDate} · ${cfg.gddFlowering}/${cfg.gddMaturity}
+            </button>
+            <button type="button" class="text-slate-400 hover:text-rose-600 px-1" data-del="${idx}" title="Elimina">✕</button>
+          </div>
+        `).join('');
+
+        els.savedConfigsList.querySelectorAll('[data-load]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const cfg = list[Number(btn.dataset.load)];
+            if (!cfg) return;
+            state.sowingDate = cfg.sowingDate;
+            state.location = cfg.location;
+            state.gddFlowering = cfg.gddFlowering;
+            state.gddMaturity = cfg.gddMaturity;
+            state.formula = cfg.formula || 'cutoff30';
+            state.climateMode = cfg.climateMode || 'latest';
+            syncInputsFromState();
+            runCalculation();
+            showToast('Configurazione caricata', 'info');
+          });
+        });
+
+        els.savedConfigsList.querySelectorAll('[data-del]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const next = loadSavedConfigs().filter((_, i) => i !== Number(btn.dataset.del));
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+            renderSavedConfigs();
+          });
+        });
+      }
+
+      els.saveConfigBtn.addEventListener('click', () => {
+        syncStateFromInputs();
+        const list = loadSavedConfigs();
+        list.unshift({
+          sowingDate: state.sowingDate,
+          location: { ...state.location },
+          gddFlowering: state.gddFlowering,
+          gddMaturity: state.gddMaturity,
+          formula: state.formula,
+          climateMode: state.climateMode
+        });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, 8)));
+        renderSavedConfigs();
+        showToast('Configurazione salvata in locale', 'success');
+      });
+
+      els.clearSavedBtn.addEventListener('click', () => {
+        localStorage.removeItem(STORAGE_KEY);
+        renderSavedConfigs();
+      });
+
+      function syncStateFromInputs() {
+        state.sowingDate = els.sowingDate.value || DEFAULT_STATE.sowingDate;
+        state.gddFlowering = Math.max(100, Number(els.gddFlowering.value) || 900);
+        state.gddMaturity = Math.max(state.gddFlowering + 50, Number(els.gddMaturity.value) || 1650);
+        state.formula = els.gddFormula.value;
+        state.climateMode = els.climateMode.value;
+      }
+
+      function syncInputsFromState() {
+        els.sowingDate.value = state.sowingDate;
+        els.locationSearch.value = state.location.name;
+        els.gddFlowering.value = state.gddFlowering;
+        els.gddMaturity.value = state.gddMaturity;
+        els.gddFormula.value = state.formula;
+        els.climateMode.value = state.climateMode;
+        updateCoordsUI();
+      }
+
+      // Flusso principale di calcolo
+      async function runCalculation() {
+        syncStateFromInputs();
+        if (Number(els.gddMaturity.value) <= Number(els.gddFlowering.value)) {
+          setBanner('Attenzione: GDD 6 Maturità dovrebbe essere superiore a GDD 6 Fioritura. Il valore è stato adattato per il calcolo.', 'warn');
+        } else {
+          setBanner('');
+        }
+
+        els.calcSpinner.classList.remove('hidden');
+        els.calculateBtn.disabled = true;
+
+        try {
+          const daysWindow = 210; // Finestra ampia per coprire cicli lunghi
+          const weather = await fetchWeatherSeries(
+            state.sowingDate,
+            daysWindow,
+            state.location.lat,
+            state.location.lon,
+            state.climateMode
+          );
+
+          const calc = calculatePhenology(
+            weather.rows,
+            state.gddFlowering,
+            state.gddMaturity,
+            state.formula
+          );
+
+          state.series = calc.series;
+          state.results = calc;
+          state.sourceLabel = weather.sourceLabel;
+          state.sourceType = weather.sourceType;
+          state.expandedWeeks.clear();
+
+          updateBadge();
+          renderSummary();
+          drawChart();
+          renderTable();
+
+          if (weather.sourceType === 'fallback') {
+            setBanner('Connessione Open-Meteo non disponibile: calcolo eseguito con modello termico locale basato su latitudine, altitudine e stagionalità.', 'warn');
+          }
+        } catch (err) {
+          setBanner('Errore durante il calcolo fenologico.', 'error');
+        } finally {
+          els.calcSpinner.classList.add('hidden');
+          els.calculateBtn.disabled = false;
+        }
+      }
+
+      els.calculateBtn.addEventListener('click', runCalculation);
+      els.resetBtn.addEventListener('click', () => {
+        state.sowingDate = DEFAULT_STATE.sowingDate;
+        state.location = { ...DEFAULT_STATE.location };
+        state.gddFlowering = DEFAULT_STATE.gddFlowering;
+        state.gddMaturity = DEFAULT_STATE.gddMaturity;
+        state.formula = DEFAULT_STATE.formula;
+        state.climateMode = DEFAULT_STATE.climateMode;
+        syncInputsFromState();
+        runCalculation();
+        showToast('Parametri ripristinati', 'info');
+      });
+
+      // Avvio iniziale
+      syncInputsFromState();
+      renderSavedConfigs();
+      runCalculation();
+    })();
+  </script>
+</body>
+</html>
